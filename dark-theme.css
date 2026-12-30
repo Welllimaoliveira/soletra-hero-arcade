@@ -192,3 +192,9 @@
 :root[data-theme="dark"] .pc-opt.correct:disabled,body.skin-night .pc-opt.correct:disabled{color:#9cdeab}
 :root[data-theme="dark"] .pc-feedback.ok,body.skin-night .pc-feedback.ok{color:#9cdda7}
 :root[data-theme="dark"] .pc-feedback.bad,body.skin-night .pc-feedback.bad{color:#dda39d}
+:root[data-theme="dark"] .sw-warning,body.skin-night .sw-warning{background:#3b1b16}
+:root[data-theme="dark"] .sw-dot,body.skin-night .sw-dot{background:#242028}
+:root[data-theme="dark"] .sw-card,body.skin-night .sw-card{background:#242028}
+:root[data-theme="dark"] .sw-feedback.ok,body.skin-night .sw-feedback.ok{color:#9cdda7}
+:root[data-theme="dark"] .sw-feedback.bad,body.skin-night .sw-feedback.bad{color:#dda39d}
+:root[data-theme="dark"] .sw-consent-card,body.skin-night .sw-consent-card{background:#242028}

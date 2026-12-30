@@ -1,0 +1,31 @@
+/* Fale em Inglês (speak-world.js) */
+.speakworld-launch{width:100%;border:0;border-radius:22px;padding:16px;margin-top:10px;background:linear-gradient(135deg,#3FA9F5,#6C63FF);color:#fff;box-shadow:0 6px 0 #4A43B8;cursor:pointer;display:flex;align-items:center;gap:14px;text-align:left}
+.speakworld-launch span:first-child{font-size:44px}.speakworld-launch b{font:700 21px 'Fredoka';display:block}.speakworld-launch small{font-weight:800}
+.sw-world{text-align:center;margin:4px 0 14px}.sw-world b{font:700 22px 'Fredoka';display:block}.sw-world small{font-weight:800;color:var(--muted)}
+.sw-warning{border:2px solid var(--coral);background:#FFF0EE;border-radius:16px;padding:12px;text-align:center;margin-bottom:12px}
+.sw-trail{display:flex;flex-direction:column;align-items:center;gap:14px;overflow:hidden;padding:4px 0}
+.sw-node{background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;width:150px;color:var(--plum)}
+.sw-dot{width:70px;height:70px;border-radius:50%;display:grid;place-items:center;font-size:32px;background:#fff;border:4px solid var(--grass);box-shadow:0 5px 0 var(--line)}
+.sw-node small{font-weight:800;font-size:12px}.sw-node em{font-style:normal;font-size:12px;min-height:16px}
+.sw-node.current .sw-dot{animation:pulse 1.2s infinite;border-color:var(--sun)}
+.sw-node.locked{cursor:not-allowed;opacity:.55}.sw-node.locked .sw-dot{border-color:var(--line)}
+.sw-soon{text-align:center;font-weight:800;color:var(--muted);margin:18px 0}
+.sw-card{background:#fff;border:2px solid var(--line);border-radius:24px;padding:16px;margin-top:12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.sw-title{font-weight:800;color:var(--muted);font-size:13px}
+.sw-picture{min-height:180px;display:grid;place-items:center;width:100%}
+.sw-img{width:88px;height:88px;object-fit:contain}.sw-solo{width:170px;height:170px}
+.sw-emoji{display:inline-grid;place-items:center;font-size:64px;line-height:1}.sw-solo.sw-emoji{font-size:130px}
+.sw-many{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:300px}
+.sw-sizes{display:flex;align-items:flex-end;gap:18px}.sw-sizes>span{display:grid;place-items:center;padding:8px;border:4px solid transparent;border-radius:22px;opacity:.45}
+.sw-sizes>span.sw-target{border-color:var(--sun);opacity:1}.sw-big{width:150px;height:150px}.sw-small{width:58px;height:58px}
+.sw-phrase{display:flex;align-items:center;gap:16px}.sw-phrase .sw-img{width:120px;height:120px}.sw-phrase .sw-lead{width:72px;height:72px}
+.sw-word{min-height:52px}.sw-word b{font:700 28px 'Fredoka';display:block}.sw-word span{font-weight:800;color:var(--muted)}
+.sw-mic{width:96px;height:96px;border-radius:50%;border:0;font-size:42px;cursor:pointer;background:var(--coral);box-shadow:0 6px 0 #C2483B}
+.sw-mic.listening{animation:pulse .8s infinite}.sw-mic:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
+.sw-feedback{min-height:40px;font-weight:800}.sw-feedback.ok{color:#298b3a}.sw-feedback.bad{color:#C2483B}
+.sw-skip{background:none;border:0;text-decoration:underline;font-weight:800;color:var(--muted);cursor:pointer}
+.sw-result{text-align:center;padding:30px 0}.sw-result .big{font-size:80px}.sw-result button{margin-top:10px}
+.sw-consent{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:18px;z-index:60}
+.sw-consent-card{background:#fff;border-radius:22px;padding:18px;max-width:360px;text-align:center}.sw-consent-card button{margin-top:10px}
+.speakworld-screen .hidden{display:none!important}
+.speakworld-screen .word-nav{flex-wrap:nowrap;gap:8px}.speakworld-screen .word-nav button{min-width:0;flex:1;padding-left:6px;padding-right:6px}.speakworld-screen .word-counter{min-width:52px;text-align:center}

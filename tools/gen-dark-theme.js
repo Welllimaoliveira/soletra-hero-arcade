@@ -15,7 +15,7 @@ const root = path.join(__dirname, '..');
 function readCss() {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
-  const files = ['literacy.css', 'phrase-cloze.css'].filter((f) => fs.existsSync(path.join(root, f)))
+  const files = ['literacy.css', 'phrase-cloze.css', 'speak-world.css'].filter((f) => fs.existsSync(path.join(root, f)))
     .map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
   return [...styles, ...files].join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 }

@@ -1,0 +1,378 @@
+/* ===== Fale em Inglês =====
+   Modo só de falar (estilo Duolingo): a criança vê o desenho, ouve o nome em
+   inglês e responde falando. Trilha de 20 fases por mundo; hoje só o Mundo 1
+   (Animais). Usa o reconhecimento de voz do navegador (no Android, Chrome).
+   Desenhos: Fluent Emoji da Microsoft (licença MIT), vetorial, via jsDelivr;
+   se a imagem não carregar, mostra o emoji do próprio aparelho.
+   Tela autocontida, como literacy.js e phrase-cloze.js. */
+(() => {
+  const $id = (id) => document.getElementById(id);
+  const KEY = 'soletra_speak_v1';
+  const CONSENT_KEY = 'soletra_speak_consent';
+  const MAX_TRIES = 3;
+  const PHASES = 20;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  // ---------- Conteúdo do Mundo 1 ----------
+  const W = (say, pt, e) => ({ say, pt, e });
+  const GROUPS = [
+    { name: 'Bichos de casa', icon: '🐕', words: [W('dog', 'cachorro', '🐕'), W('cat', 'gato', '🐈'), W('fish', 'peixe', '🐟'), W('bird', 'passarinho', '🐦'), W('rabbit', 'coelho', '🐇')] },
+    { name: 'Fazenda', icon: '🐄', words: [W('cow', 'vaca', '🐄'), W('pig', 'porco', '🐖'), W('horse', 'cavalo', '🐎'), W('sheep', 'ovelha', '🐑'), W('chicken', 'galinha', '🐔')] },
+    { name: 'Terreiro', icon: '🦆', words: [W('duck', 'pato', '🦆'), W('goat', 'cabra', '🐐'), W('rooster', 'galo', '🐓'), W('chick', 'pintinho', '🐤'), W('turkey', 'peru', '🦃')] },
+    { name: 'Selva', icon: '🦁', words: [W('lion', 'leão', '🦁'), W('tiger', 'tigre', '🐅'), W('monkey', 'macaco', '🐒'), W('elephant', 'elefante', '🐘'), W('snake', 'cobra', '🐍')] },
+    { name: 'Savana', icon: '🦒', words: [W('giraffe', 'girafa', '🦒'), W('zebra', 'zebra', '🦓'), W('hippo', 'hipopótamo', '🦛'), W('crocodile', 'crocodilo', '🐊'), W('gorilla', 'gorila', '🦍')] },
+    { name: 'Floresta', icon: '🦊', words: [W('bear', 'urso', '🐻'), W('wolf', 'lobo', '🐺'), W('fox', 'raposa', '🦊'), W('deer', 'veado', '🦌'), W('owl', 'coruja', '🦉')] },
+    { name: 'Mar', icon: '🐳', words: [W('whale', 'baleia', '🐋'), W('dolphin', 'golfinho', '🐬'), W('shark', 'tubarão', '🦈'), W('octopus', 'polvo', '🐙'), W('crab', 'caranguejo', '🦀')] },
+    { name: 'Bichinhos', icon: '🐝', words: [W('bee', 'abelha', '🐝'), W('ant', 'formiga', '🐜'), W('butterfly', 'borboleta', '🦋'), W('spider', 'aranha', '🕷️'), W('snail', 'caracol', '🐌')] },
+    { name: 'Pequenos', icon: '🐸', words: [W('mouse', 'rato', '🐁'), W('frog', 'sapo', '🐸'), W('turtle', 'tartaruga', '🐢'), W('hedgehog', 'ouriço', '🦔'), W('bat', 'morcego', '🦇')] },
+    { name: 'Pelo mundo', icon: '🐼', words: [W('panda', 'panda', '🐼'), W('koala', 'coala', '🐨'), W('kangaroo', 'canguru', '🦘'), W('penguin', 'pinguim', '🐧'), W('camel', 'camelo', '🐫')] },
+  ];
+  const ALL = GROUPS.flatMap((g) => g.words);
+  const many = (say, pt, e, count) => ({ say, pt, e, count });
+  const sized = (say, pt, e, size) => ({ say, pt, e, size });
+  const see = (name, pt, e) => ({ say: `I see a ${name}`, pt: `Eu vejo ${pt}`, e, lead: '👀' });
+  const like = (name, pt, e) => ({ say: `I like ${name}`, pt: `Eu gosto de ${pt}`, e, lead: '❤️' });
+  const PHRASES = [
+    { name: 'Quantos?', icon: '✌️', items: [many('two cats', 'dois gatos', '🐈', 2), many('three fish', 'três peixes', '🐟', 3), many('four ducks', 'quatro patos', '🦆', 4), many('five bees', 'cinco abelhas', '🐝', 5), many('two elephants', 'dois elefantes', '🐘', 2), many('three frogs', 'três sapos', '🐸', 3)] },
+    { name: 'Grande ou pequeno', icon: '🐘', items: [sized('big dog', 'cachorro grande', '🐕', 'big'), sized('small cat', 'gato pequeno', '🐈', 'small'), sized('big bear', 'urso grande', '🐻', 'big'), sized('small frog', 'sapo pequeno', '🐸', 'small'), sized('big elephant', 'elefante grande', '🐘', 'big'), sized('small mouse', 'rato pequeno', '🐁', 'small')] },
+    { name: 'Eu vejo', icon: '👀', items: [see('cat', 'um gato', '🐈'), see('lion', 'um leão', '🦁'), see('whale', 'uma baleia', '🐋'), see('panda', 'um panda', '🐼'), see('cow', 'uma vaca', '🐄'), see('bee', 'uma abelha', '🐝')] },
+    { name: 'Eu gosto', icon: '❤️', items: [like('dogs', 'cachorros', '🐕'), like('horses', 'cavalos', '🐎'), like('pandas', 'pandas', '🐼'), like('penguins', 'pinguins', '🐧'), like('turtles', 'tartarugas', '🐢'), like('dolphins', 'golfinhos', '🐬')] },
+  ];
+
+  function phaseInfo(n) {
+    if (n <= 10) return { name: GROUPS[n - 1].name, icon: GROUPS[n - 1].icon };
+    if (n <= 15) return { name: 'Revisão', icon: '🔁' };
+    if (n <= 19) return { name: PHRASES[n - 16].name, icon: PHRASES[n - 16].icon };
+    return { name: 'Desafio final', icon: '🏆' };
+  }
+  function phaseItems(n) {
+    if (n <= 10) return GROUPS[n - 1].words.slice();
+    if (n >= 16 && n <= 19) return shuffle(PHRASES[n - 16].items);
+    const pool = n === PHASES ? ALL : GROUPS[(n - 11) * 2].words.concat(GROUPS[(n - 11) * 2 + 1].words);
+    // palavras que a criança errou voltam primeiro nas revisões
+    const missed = ALL.filter((w) => load().missed.includes(w.say)).slice(0, 3);
+    const rest = shuffle(pool.filter((w) => !missed.includes(w)));
+    return shuffle(missed.concat(rest.slice(0, (n === PHASES ? 10 : 8) - missed.length)));
+  }
+
+  // ---------- Progresso (por perfil de criança) ----------
+  function profileName() { return (typeof db !== 'undefined' && db.currentProfile) || 'default'; }
+  function store() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } }
+  function load() {
+    const p = store()[profileName()] || {};
+    return { unlocked: p.unlocked || 1, stars: p.stars || {}, missed: p.missed || [] };
+  }
+  function save(p) { try { const all = store(); all[profileName()] = p; localStorage.setItem(KEY, JSON.stringify(all)); } catch (_) {} }
+  function setMissed(say, missed) {
+    const p = load();
+    p.missed = p.missed.filter((s) => s !== say);
+    if (missed) p.missed.push(say);
+    save(p);
+  }
+
+  // ---------- Conferir o que a criança falou ----------
+  // O reconhecedor devolve texto; aceitamos palavras que soam igual (bee/be,
+  // bear/bare...) porque ele não tem como diferenciar.
+  const SOUNDS_LIKE = { be: 'bee', b: 'bee', bare: 'bear', dear: 'deer', aunt: 'ant', wail: 'whale', to: 'two', too: 'two', for: 'four', sea: 'see', eye: 'i', hippopotamus: 'hippo', mice: 'mouse' };
+  const DIGITS = { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
+  function tokens(text) {
+    return String(text).toLowerCase().replace(/\d+/g, (d) => ` ${DIGITS[d] || d} `).replace(/[^a-z ]/g, ' ')
+      .split(/\s+/).filter((t) => t && !['a', 'an', 'the'].includes(t))
+      .map((t) => SOUNDS_LIKE[t] || t);
+  }
+  function oneEditApart(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const skipA = a.length >= b.length ? 1 : 0, skipB = b.length >= a.length ? 1 : 0;
+    return a.slice(i + skipA) === b.slice(i + skipB);
+  }
+  function sameWord(heard, target) {
+    const single = (t) => t.replace(/ies$/, 'y').replace(/s$/, '');
+    if (heard === target || single(heard) === single(target)) return true;
+    return target.length >= 6 && oneEditApart(heard, target);
+  }
+  function matches(alternatives, say) {
+    const want = tokens(say);
+    return alternatives.some((alt) => {
+      const got = tokens(alt);
+      for (let i = 0; i + want.length <= got.length; i++) {
+        if (want.every((w, j) => sameWord(got[i + j], w))) return true;
+      }
+      return false;
+    });
+  }
+
+  // ---------- Som ----------
+  function speak(text, slow) {
+    try {
+      if (window.AndroidBridge?.speak) { window.AndroidBridge.speak(String(text), 'en-US'); return; }
+      if (!('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US'; u.rate = slow ? .55 : .8;
+      speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+  const beep = (kind) => { if (typeof sound === 'function') sound(kind); };
+  function shuffle(a) { return [...a].sort(() => Math.random() - .5); }
+
+  // ---------- Desenho ----------
+  function img(e, cls = '') {
+    const cp = [...e].map((c) => c.codePointAt(0).toString(16)).join('-');
+    return `<img class="sw-img ${cls}" src="https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-flat@1.1.0/assets/${cp}.svg" alt="" data-e="${e}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:this.className+' sw-emoji',textContent:this.dataset.e}))">`;
+  }
+  function picture(item) {
+    if (item.count) return `<div class="sw-many">${img(item.e).repeat(item.count)}</div>`;
+    if (item.size) return `<div class="sw-sizes"><span class="${item.size === 'big' ? 'sw-target' : ''}">${img(item.e, 'sw-big')}</span><span class="${item.size === 'small' ? 'sw-target' : ''}">${img(item.e, 'sw-small')}</span></div>`;
+    if (item.lead) return `<div class="sw-phrase">${img(item.lead, 'sw-lead')}${img(item.e)}</div>`;
+    return img(item.e, 'sw-solo');
+  }
+
+  // ---------- Tela ----------
+  let state = { phase: 1, items: [], index: 0, results: [] };
+  let rec = null;
+  let session = 0;
+
+  function inject() {
+    if ($id('speakWorld')) return;
+    const anchor = $id('startBtn');
+    if (!anchor) return;
+    anchor.insertAdjacentHTML('afterend', '<button id="speakWorldLaunch" class="speakworld-launch"><span>🎤</span><span><b>Fale em Inglês</b><small>Veja o desenho, ouça e fale o nome</small></span></button>');
+    document.querySelector('.app').insertAdjacentHTML('beforeend', `
+<section id="speakWorld" class="screen speakworld-screen hidden">
+  <div class="topbar"><button id="swBack" class="icon-btn">←</button><div class="logo">🎤 Fale em Inglês</div><div style="flex:1"></div><div class="pill" id="swStarsPill">⭐ 0</div></div>
+
+  <div id="swMap">
+    <div class="sw-world"><b>Mundo 1 · Animais</b><small>20 fases</small></div>
+    <div id="swNoMic" class="sw-warning hidden">Este navegador não reconhece voz. Abra o app no <b>Google Chrome</b>.</div>
+    <div id="swTrail" class="sw-trail"></div>
+    <p class="sw-soon">Mundo 2 em breve 🔒</p>
+  </div>
+
+  <div id="swPlay" class="hidden">
+    <div class="progress-track"><div id="swProgress" class="progress-fill"></div></div>
+    <div class="sw-card">
+      <div id="swTitle" class="sw-title"></div>
+      <div id="swPicture" class="sw-picture"></div>
+      <div id="swWord" class="sw-word"></div>
+      <button id="swListen" class="secondary">🔊 Ouvir</button>
+      <button id="swMic" class="sw-mic" aria-label="Falar">🎤</button>
+      <div id="swFeedback" class="sw-feedback" role="status"></div>
+      <button id="swSkip" class="sw-skip hidden">Pular esta palavra</button>
+    </div>
+    <div class="word-nav"><button id="swPrev" class="secondary">← Anterior</button><span id="swCounter" class="word-counter"></span><button id="swNext" class="secondary">Próxima →</button></div>
+  </div>
+
+  <div id="swResult" class="sw-result hidden">
+    <div class="big" id="swResultIcon">🏆</div>
+    <h2 id="swResultTitle"></h2>
+    <p id="swResultText"></p>
+    <button id="swNextPhase" class="primary wide">Próxima fase →</button>
+    <button id="swAgain" class="secondary wide">🔁 Jogar de novo</button>
+    <button id="swToMap" class="secondary wide">🗺️ Voltar ao mapa</button>
+  </div>
+
+  <div id="swConsent" class="sw-consent hidden">
+    <div class="sw-consent-card">
+      <h3>🎤 Pedir a um adulto</h3>
+      <p>Pra conferir a fala, o navegador envia o áudio ao serviço de voz dele (no Chrome, o Google). O Soletra não grava nem guarda a voz.</p>
+      <button id="swConsentYes" class="primary wide">Sou o responsável e autorizo</button>
+      <button id="swConsentNo" class="secondary wide">Agora não</button>
+    </div>
+  </div>
+</section>`);
+    bind();
+  }
+
+  function show(part) {
+    ['swMap', 'swPlay', 'swResult'].forEach((id) => $id(id).classList.toggle('hidden', id !== part));
+    $id('swConsent').classList.add('hidden');
+    scrollTo(0, 0);
+  }
+
+  function renderMap() {
+    stopListening();
+    const p = load();
+    $id('swStarsPill').textContent = '⭐ ' + Object.values(p.stars).reduce((a, b) => a + b, 0);
+    $id('swNoMic').classList.toggle('hidden', !!Recognition);
+    $id('swTrail').innerHTML = Array.from({ length: PHASES }, (_, i) => {
+      const n = i + 1, info = phaseInfo(n), locked = n > p.unlocked, stars = p.stars[n] || 0;
+      const shift = Math.round(Math.sin(i * .9) * 80);
+      return `<button class="sw-node${locked ? ' locked' : ''}${n === p.unlocked && !stars ? ' current' : ''}" style="transform:translateX(${shift}px)" data-sw-phase="${n}"${locked ? ' disabled' : ''}><span class="sw-dot">${locked ? '🔒' : info.icon}</span><small>${n}. ${info.name}</small><em>${stars ? '⭐'.repeat(stars) : ''}</em></button>`;
+    }).join('');
+    document.querySelectorAll('[data-sw-phase]').forEach((b) => { b.onclick = () => startPhase(+b.dataset.swPhase); });
+    show('swMap');
+  }
+
+  function startPhase(n) {
+    state = { phase: n, items: phaseItems(n), index: 0, results: [] };
+    show('swPlay');
+    renderItem();
+  }
+
+  function setFeedback(text, kind = '') {
+    $id('swFeedback').textContent = text;
+    $id('swFeedback').className = 'sw-feedback ' + kind;
+  }
+
+  function renderItem() {
+    stopListening();
+    const item = state.items[state.index];
+    const result = state.results[state.index] || (state.results[state.index] = { tries: 0, done: false, stars: 0 });
+    $id('swTitle').textContent = `Fase ${state.phase} · ${phaseInfo(state.phase).name}`;
+    $id('swProgress').style.width = Math.round((state.index / state.items.length) * 100) + '%';
+    $id('swCounter').textContent = `${state.index + 1} de ${state.items.length}`;
+    $id('swPicture').innerHTML = picture(item);
+    $id('swSkip').classList.toggle('hidden', !!Recognition || result.done);
+    setFeedback(result.done ? (result.stars ? `✅ Muito bem! ${'⭐'.repeat(result.stars)}` : 'Vamos treinar essa depois.') : 'Ouça, toque no microfone e fale.', result.done && result.stars ? 'ok' : '');
+    renderDone();
+    if (!result.done) setTimeout(() => { if (state.items[state.index] === item && !rec && !$id('swPlay').classList.contains('hidden')) speak(item.say); }, 400);
+  }
+
+  // Atualiza o que depende de a palavra já ter sido resolvida: o texto só
+  // aparece depois (antes seria uma ajuda) e só então libera a próxima.
+  function renderDone() {
+    const item = state.items[state.index], result = state.results[state.index];
+    $id('swWord').innerHTML = result.done ? `<b>${item.say}</b><span>${item.pt}</span>` : '';
+    $id('swMic').disabled = result.done || !Recognition;
+    if (result.done) $id('swSkip').classList.add('hidden');
+    $id('swPrev').disabled = state.index <= 0;
+    $id('swNext').disabled = !result.done;
+    $id('swNext').textContent = state.index >= state.items.length - 1 ? '🏁 Resultado' : 'Próxima →';
+  }
+
+  function finishItem(stars) {
+    const item = state.items[state.index], result = state.results[state.index];
+    result.done = true; result.stars = stars;
+    if (!item.count && !item.size && !item.lead) setMissed(item.say, stars === 0);
+    renderDone();
+  }
+
+  function judge(alternatives) {
+    const item = state.items[state.index], result = state.results[state.index];
+    if (matches(alternatives, item.say)) {
+      finishItem(Math.max(1, MAX_TRIES - result.tries));
+      setFeedback(`✅ Muito bem! ${'⭐'.repeat(result.stars)}`, 'ok');
+      beep('win');
+      if (typeof burstConfetti === 'function') burstConfetti();
+      if (typeof AppSettings === 'undefined' || AppSettings.get('speakAfterCorrect') !== false) setTimeout(() => speak(item.say), 600);
+      return;
+    }
+    result.tries++;
+    beep('bad');
+    const heard = alternatives[0] ? ` Ouvi "${alternatives[0]}".` : '';
+    if (result.tries >= MAX_TRIES) {
+      finishItem(0);
+      setFeedback(`Vamos treinar essa depois.${heard}`, 'bad');
+      speak(item.say, true);
+      return;
+    }
+    setFeedback(`🤔 Quase!${heard} Escute e tente de novo.`, 'bad');
+    setTimeout(() => { if (!rec && state.items[state.index] === item) speak(item.say, true); }, 700);
+  }
+
+  // ---------- Microfone ----------
+  function stopListening() {
+    session++;
+    if (rec) { try { rec.abort(); } catch (_) {} rec = null; }
+    const mic = $id('swMic');
+    if (mic) mic.classList.remove('listening');
+  }
+
+  function micProblem(text) {
+    setFeedback(text, 'bad');
+    $id('swSkip').classList.remove('hidden'); // nunca deixa a criança presa
+  }
+
+  function listen() {
+    if (!Recognition) return;
+    if (localStorage.getItem(CONSENT_KEY) !== '1') { $id('swConsent').classList.remove('hidden'); return; }
+    if (rec) { try { rec.stop(); } catch (_) {} return; }
+    try { speechSynthesis.cancel(); } catch (_) {} // senão o microfone ouve o próprio app
+    const mine = ++session;
+    let answered = false, failed = false;
+    const current = () => mine === session;
+    const r = new Recognition();
+    r.lang = 'en-US';
+    r.maxAlternatives = 6;
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (event) => {
+      if (!current() || answered) return;
+      answered = true;
+      judge(Array.from(event.results[0]).map((a) => a.transcript.trim()).filter(Boolean));
+    };
+    r.onerror = (event) => {
+      if (!current() || event.error === 'aborted') return;
+      failed = true;
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') micProblem('O microfone está bloqueado. Um adulto precisa permitir no navegador.');
+      else if (event.error === 'network') micProblem('Sem internet. A voz precisa de conexão.');
+      else if (event.error === 'audio-capture') micProblem('Não achei o microfone.');
+      else micProblem('Não ouvi nada. Toque no microfone e fale de novo.');
+    };
+    r.onend = () => {
+      if (!current()) return;
+      rec = null;
+      $id('swMic').classList.remove('listening');
+      if (!answered && !failed) micProblem('Não ouvi nada. Toque no microfone e fale de novo.');
+    };
+    try { r.start(); } catch (_) { micProblem('Não consegui abrir o microfone. Tente de novo.'); return; }
+    rec = r;
+    $id('swMic').classList.add('listening');
+    setFeedback('🔴 Estou ouvindo... fale agora!');
+    // limite de segurança: se o navegador não encerrar sozinho, não trava
+    setTimeout(() => { if (current() && rec === r) { try { r.stop(); } catch (_) {} } }, 8000);
+    setTimeout(() => { if (current() && rec === r) { stopListening(); micProblem('Não ouvi nada. Toque no microfone e fale de novo.'); } }, 11000);
+  }
+
+  function finishPhase() {
+    stopListening();
+    const total = state.items.length;
+    const right = state.results.filter((r) => r.stars > 0).length;
+    const passed = right * 2 >= total;
+    const stars = passed ? Math.max(1, Math.round(state.results.reduce((a, r) => a + r.stars, 0) / total)) : 0;
+    const p = load();
+    if (passed) {
+      p.stars[state.phase] = Math.max(stars, p.stars[state.phase] || 0);
+      p.unlocked = Math.max(p.unlocked, Math.min(PHASES, state.phase + 1));
+      save(p);
+    }
+    $id('swResultIcon').textContent = passed ? '🏆' : '💪';
+    $id('swResultTitle').textContent = !passed ? 'Quase lá!' : state.phase === PHASES ? 'Mundo 1 completo!' : 'Fase concluída!';
+    $id('swResultText').textContent = `Você falou certo ${right} de ${total}. ${passed ? '⭐'.repeat(stars) : 'Acerte pelo menos a metade pra abrir a próxima fase.'}`;
+    $id('swNextPhase').classList.toggle('hidden', !passed || state.phase >= PHASES);
+    show('swResult');
+    if (passed) beep('win');
+  }
+
+  // O showScreen() global não conhece esta tela: entramos e saímos na mão.
+  function open() {
+    inject();
+    document.querySelectorAll('.screen').forEach((s) => s.classList.add('hidden'));
+    $id('speakWorld').classList.remove('hidden');
+    renderMap();
+  }
+  function goHome() { stopListening(); try { speechSynthesis.cancel(); } catch (_) {} $id('speakWorld').classList.add('hidden'); showScreen('homeScreen'); renderHome(); }
+
+  function bind() {
+    $id('speakWorldLaunch').onclick = open;
+    $id('swBack').onclick = () => { if ($id('swMap').classList.contains('hidden')) renderMap(); else goHome(); };
+    $id('swListen').onclick = () => { stopListening(); speak(state.items[state.index].say); };
+    $id('swMic').onclick = listen;
+    $id('swSkip').onclick = () => { stopListening(); finishItem(0); setFeedback('Vamos treinar essa depois.'); };
+    $id('swPrev').onclick = () => { if (state.index > 0) { state.index--; renderItem(); } };
+    $id('swNext').onclick = () => {
+      if (!state.results[state.index]?.done) return;
+      if (state.index >= state.items.length - 1) { finishPhase(); return; }
+      state.index++; renderItem();
+    };
+    $id('swNextPhase').onclick = () => startPhase(state.phase + 1);
+    $id('swAgain').onclick = () => startPhase(state.phase);
+    $id('swToMap').onclick = renderMap;
+    $id('swConsentYes').onclick = () => { localStorage.setItem(CONSENT_KEY, '1'); $id('swConsent').classList.add('hidden'); listen(); };
+    $id('swConsentNo').onclick = () => { $id('swConsent').classList.add('hidden'); micProblem('Sem autorização, o microfone fica desligado.'); };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject); else inject();
+})();
