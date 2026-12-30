@@ -111,8 +111,23 @@
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'en-US'; u.rate = slow ? .55 : .8;
+      // escolhe a voz inglesa do aparelho (Android usa "en_US"), senão alguns
+      // navegadores leem a palavra com a voz em português
+      const voices = speechSynthesis.getVoices();
+      const voice = voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+      if (voice) u.voice = voice;
       speechSynthesis.speak(u);
     } catch (_) {}
+  }
+  // Alguns navegadores (ex.: o navegador embutido de apps) não têm nenhuma voz:
+  // o speak() "funciona" mas não sai som. Avisa em vez de parecer quebrado.
+  function hasVoice() {
+    if (window.AndroidBridge?.speak) return true;
+    return 'speechSynthesis' in window && speechSynthesis.getVoices().some((v) => /^en/i.test(v.lang));
+  }
+  function warnNoVoice() {
+    const box = $id('swNoVoice');
+    if (box) box.classList.toggle('hidden', hasVoice());
   }
   const beep = (kind) => { if (typeof sound === 'function') sound(kind); };
   function shuffle(a) { return [...a].sort(() => Math.random() - .5); }
@@ -142,6 +157,8 @@
     document.querySelector('.app').insertAdjacentHTML('beforeend', `
 <section id="speakWorld" class="screen speakworld-screen hidden">
   <div class="topbar"><button id="swBack" class="icon-btn">←</button><div class="logo">🎤 Fale em Inglês</div><div style="flex:1"></div><div class="pill" id="swStarsPill">⭐ 0</div></div>
+
+  <div id="swNoVoice" class="sw-warning hidden" role="alert">🔇 Este navegador não tem voz em inglês e o som pode não sair. Abra o app no <b>Google Chrome</b>.</div>
 
   <div id="swMap">
     <div class="sw-world"><b>Mundo 1 · Animais</b><small>20 fases</small></div>
@@ -186,6 +203,7 @@
   }
 
   function show(part) {
+    warnNoVoice();
     ['swMap', 'swPlay', 'swResult'].forEach((id) => $id(id).classList.toggle('hidden', id !== part));
     $id('swConsent').classList.add('hidden');
     scrollTo(0, 0);
@@ -235,7 +253,7 @@
   function renderDone() {
     const item = state.items[state.index], result = state.results[state.index];
     $id('swWord').innerHTML = result.done ? `<b>${item.say}</b><span>${item.pt}</span>` : '';
-    $id('swMic').disabled = result.done || !Recognition;
+    $id('swMic').disabled = !Recognition;
     if (result.done) $id('swSkip').classList.add('hidden');
     $id('swPrev').disabled = state.index <= 0;
     $id('swNext').disabled = !result.done;
@@ -251,7 +269,14 @@
 
   function judge(alternatives) {
     const item = state.items[state.index], result = state.results[state.index];
-    if (matches(alternatives, item.say)) {
+    const right = matches(alternatives, item.say);
+    if (result.done) { // já resolvida: é só treino (ou recuperação de quem tinha errado)
+      if (right && !result.stars) finishItem(1);
+      setFeedback(right ? '✅ Muito bem!' : '🤔 Quase! Escute e tente de novo.', right ? 'ok' : 'bad');
+      beep(right ? 'win' : 'bad');
+      return;
+    }
+    if (right) {
       finishItem(Math.max(1, MAX_TRIES - result.tries));
       setFeedback(`✅ Muito bem! ${'⭐'.repeat(result.stars)}`, 'ok');
       beep('win');
@@ -358,7 +383,10 @@
   function bind() {
     $id('speakWorldLaunch').onclick = open;
     $id('swBack').onclick = () => { if ($id('swMap').classList.contains('hidden')) renderMap(); else goHome(); };
-    $id('swListen').onclick = () => { stopListening(); speak(state.items[state.index].say); };
+    $id('swListen').onclick = () => { stopListening(); warnNoVoice(); speak(state.items[state.index].say); };
+    // as vozes carregam com atraso em alguns aparelhos
+    if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', warnNoVoice);
+    setTimeout(warnNoVoice, 1500);
     $id('swMic').onclick = listen;
     $id('swSkip').onclick = () => { stopListening(); finishItem(0); setFeedback('Vamos treinar essa depois.'); };
     $id('swPrev').onclick = () => { if (state.index > 0) { state.index--; renderItem(); } };
