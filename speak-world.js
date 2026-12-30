@@ -147,6 +147,7 @@
   // ---------- Tela ----------
   let state = { phase: 1, items: [], index: 0, results: [] };
   let rec = null;
+  let finishListening = null;
   let session = 0;
 
   function inject() {
@@ -243,7 +244,7 @@
     $id('swCounter').textContent = `${state.index + 1} de ${state.items.length}`;
     $id('swPicture').innerHTML = picture(item);
     $id('swSkip').classList.toggle('hidden', !!Recognition || result.done);
-    setFeedback(result.done ? (result.stars ? `✅ Muito bem! ${'⭐'.repeat(result.stars)}` : 'Vamos treinar essa depois.') : 'Ouça, toque no microfone e fale.', result.done && result.stars ? 'ok' : '');
+    setFeedback(result.done ? (result.stars ? `✅ Muito bem! ${'⭐'.repeat(result.stars)}` : 'Vamos treinar essa depois.') : 'Ouça. Toque no 🎤, fale e toque de novo.', result.done && result.stars ? 'ok' : '');
     renderDone();
     if (!result.done) setTimeout(() => { if (state.items[state.index] === item && !rec && !$id('swPlay').classList.contains('hidden')) speak(item.say); }, 400);
   }
@@ -298,11 +299,22 @@
   }
 
   // ---------- Microfone ----------
+  // Um toque começa a ouvir, a criança fala, outro toque encerra e confere.
+  const MAX_LISTEN = 20000; // se ela esquecer o segundo toque, confere sozinho
+  const NOTHING = 'Não ouvi nada. Toque no microfone, fale e toque de novo.';
+
+  function micButton(on) {
+    const mic = $id('swMic');
+    if (!mic) return;
+    mic.classList.toggle('listening', on);
+    mic.textContent = on ? '⏹️' : '🎤';
+    mic.setAttribute('aria-label', on ? 'Terminei de falar' : 'Falar');
+  }
+
   function stopListening() {
     session++;
-    if (rec) { try { rec.abort(); } catch (_) {} rec = null; }
-    const mic = $id('swMic');
-    if (mic) mic.classList.remove('listening');
+    if (rec) { try { rec.abort(); } catch (_) {} rec = null; finishListening = null; }
+    micButton(false);
   }
 
   function micProblem(text) {
@@ -310,45 +322,71 @@
     $id('swSkip').classList.remove('hidden'); // nunca deixa a criança presa
   }
 
+  // Junta o que o reconhecedor entendeu: a frase inteira e cada alternativa
+  // (no Android os pedaços às vezes vêm repetidos; descarta os repetidos).
+  function collect(results) {
+    const parts = Array.from(results).map((res) => Array.from(res).map((a) => a.transcript.trim()).filter(Boolean)).filter((p) => p.length);
+    const main = parts.map((p) => p[0]).filter((t, i, all) => !(all[i + 1] || '').toLowerCase().startsWith(t.toLowerCase()));
+    return parts.length ? [main.join(' '), ...parts.flat()] : [];
+  }
+
   function listen() {
     if (!Recognition) return;
     if (localStorage.getItem(CONSENT_KEY) !== '1') { $id('swConsent').classList.remove('hidden'); return; }
-    if (rec) { try { rec.stop(); } catch (_) {} return; }
+    if (rec) { finishListening(); return; } // segundo toque
     try { speechSynthesis.cancel(); } catch (_) {} // senão o microfone ouve o próprio app
     const mine = ++session;
-    let answered = false, failed = false;
+    const started = Date.now();
+    let heard = [], stopping = false, ended = false, restarts = 0;
     const current = () => mine === session;
     const r = new Recognition();
     r.lang = 'en-US';
     r.maxAlternatives = 6;
-    r.interimResults = false;
-    r.continuous = false;
-    r.onresult = (event) => {
-      if (!current() || answered) return;
-      answered = true;
-      judge(Array.from(event.results[0]).map((a) => a.transcript.trim()).filter(Boolean));
+    r.interimResults = true; // guarda o que já ouviu mesmo antes do 2º toque
+    r.continuous = true;     // não encerra na primeira pausa
+
+    const conclude = () => {
+      if (!current()) return;
+      stopListening();
+      if (heard.length) judge(heard); else micProblem(NOTHING);
     };
+    const fail = (text) => { stopListening(); micProblem(text); };
+
+    r.onresult = (event) => { if (current()) heard = collect(event.results); };
     r.onerror = (event) => {
-      if (!current() || event.error === 'aborted') return;
-      failed = true;
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') micProblem('O microfone está bloqueado. Um adulto precisa permitir no navegador.');
-      else if (event.error === 'network') micProblem('Sem internet. A voz precisa de conexão.');
-      else if (event.error === 'audio-capture') micProblem('Não achei o microfone.');
-      else micProblem('Não ouvi nada. Toque no microfone e fale de novo.');
+      if (!current()) return;
+      // silêncio não é erro: o onend decide
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') fail('O microfone está bloqueado. Um adulto precisa permitir no navegador.');
+      else if (event.error === 'network') fail('Sem internet. A voz precisa de conexão.');
+      else if (event.error === 'audio-capture') fail('Não achei o microfone.');
     };
     r.onend = () => {
       if (!current()) return;
-      rec = null;
-      $id('swMic').classList.remove('listening');
-      if (!answered && !failed) micProblem('Não ouvi nada. Toque no microfone e fale de novo.');
+      ended = true;
+      if (stopping) { conclude(); return; }
+      // o navegador parou sozinho antes do 2º toque
+      if (heard.length) { setFeedback('Já ouvi! Toque no ⏹️ pra conferir.'); return; }
+      if (restarts < 2 && Date.now() - started < MAX_LISTEN) {
+        restarts++;
+        try { r.start(); ended = false; return; } catch (_) {}
+      }
+      conclude();
     };
+
+    finishListening = () => {
+      if (stopping) return;
+      stopping = true;
+      if (ended) { conclude(); return; }
+      setFeedback('Conferindo...');
+      try { r.stop(); } catch (_) { conclude(); return; }
+      setTimeout(conclude, 2500); // caso o navegador não avise que parou
+    };
+
     try { r.start(); } catch (_) { micProblem('Não consegui abrir o microfone. Tente de novo.'); return; }
     rec = r;
-    $id('swMic').classList.add('listening');
-    setFeedback('🔴 Estou ouvindo... fale agora!');
-    // limite de segurança: se o navegador não encerrar sozinho, não trava
-    setTimeout(() => { if (current() && rec === r) { try { r.stop(); } catch (_) {} } }, 8000);
-    setTimeout(() => { if (current() && rec === r) { stopListening(); micProblem('Não ouvi nada. Toque no microfone e fale de novo.'); } }, 11000);
+    micButton(true);
+    setFeedback('🔴 Pode falar! Quando terminar, toque no ⏹️');
+    setTimeout(() => { if (current()) finishListening(); }, MAX_LISTEN);
   }
 
   function finishPhase() {
@@ -383,7 +421,7 @@
   function bind() {
     $id('speakWorldLaunch').onclick = open;
     $id('swBack').onclick = () => { if ($id('swMap').classList.contains('hidden')) renderMap(); else goHome(); };
-    $id('swListen').onclick = () => { stopListening(); warnNoVoice(); speak(state.items[state.index].say); };
+    $id('swListen').onclick = () => { if (rec) setFeedback('Toque no 🎤, fale e toque de novo.'); stopListening(); warnNoVoice(); speak(state.items[state.index].say); };
     // as vozes carregam com atraso em alguns aparelhos
     if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', warnNoVoice);
     setTimeout(warnNoVoice, 1500);
