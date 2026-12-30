@@ -130,6 +130,41 @@
     if (box) box.classList.toggle('hidden', hasVoice());
   }
   const beep = (kind) => { if (typeof sound === 'function') sound(kind); };
+  // Sons de acerto ("tu-dim") e erro ("énnn") gerados na hora, sem arquivo.
+  let audio = null;
+  function unlockAudio() { // o Android só libera som a partir de um toque
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch (_) {}
+  }
+  function tone(type, from, to, start, length, volume) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    const t = audio.currentTime + start;
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.linearRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + .015);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+    osc.connect(gain); gain.connect(audio.destination);
+    osc.start(t); osc.stop(t + length + .02);
+  }
+  function jingle(ok) {
+    if (typeof AppSettings !== 'undefined' && AppSettings.get('buttonSounds') === false) return;
+    unlockAudio();
+    if (!audio) return;
+    try {
+      if (ok) {
+        tone('triangle', 784, 784, 0, .14, .25);      // tu
+        tone('triangle', 1175, 1175, .12, .42, .25);  // dim
+        tone('sine', 2350, 2350, .12, .30, .07);      // brilho
+      } else {
+        tone('sawtooth', 165, 125, 0, .45, .12);      // énnn
+        tone('square', 110, 92, 0, .45, .05);
+      }
+    } catch (_) {}
+  }
   function shuffle(a) { return [...a].sort(() => Math.random() - .5); }
 
   // ---------- Desenho ----------
@@ -274,19 +309,19 @@
     if (result.done) { // já resolvida: é só treino (ou recuperação de quem tinha errado)
       if (right && !result.stars) finishItem(1);
       setFeedback(right ? '✅ Muito bem!' : '🤔 Quase! Escute e tente de novo.', right ? 'ok' : 'bad');
-      beep(right ? 'win' : 'bad');
+      jingle(right);
       return;
     }
     if (right) {
       finishItem(Math.max(1, MAX_TRIES - result.tries));
       setFeedback(`✅ Muito bem! ${'⭐'.repeat(result.stars)}`, 'ok');
-      beep('win');
+      jingle(true);
       if (typeof burstConfetti === 'function') burstConfetti();
       if (typeof AppSettings === 'undefined' || AppSettings.get('speakAfterCorrect') !== false) setTimeout(() => speak(item.say), 600);
       return;
     }
     result.tries++;
-    beep('bad');
+    jingle(false);
     const heard = alternatives[0] ? ` Ouvi "${alternatives[0]}".` : '';
     if (result.tries >= MAX_TRIES) {
       finishItem(0);
@@ -332,6 +367,7 @@
 
   function listen() {
     if (!Recognition) return;
+    unlockAudio();
     if (localStorage.getItem(CONSENT_KEY) !== '1') { $id('swConsent').classList.remove('hidden'); return; }
     if (rec) { finishListening(); return; } // segundo toque
     try { speechSynthesis.cancel(); } catch (_) {} // senão o microfone ouve o próprio app
