@@ -9,7 +9,6 @@
 .sw-node small{font-weight:800;font-size:12px}.sw-node em{font-style:normal;font-size:12px;min-height:16px}
 .sw-node.current .sw-dot{animation:pulse 1.2s infinite;border-color:var(--sun)}
 .sw-node.locked{cursor:not-allowed;opacity:.55}.sw-node.locked .sw-dot{border-color:var(--line)}
-.sw-soon{text-align:center;font-weight:800;color:var(--muted);margin:18px 0}
 .sw-card{background:#fff;border:2px solid var(--line);border-radius:24px;padding:16px;margin-top:12px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
 .sw-title{font-weight:800;color:var(--muted);font-size:13px}
 .sw-picture{min-height:180px;display:grid;place-items:center;width:100%}
@@ -37,3 +36,10 @@
 .sw-practice{font-weight:800;color:var(--muted);margin:6px 0}
 @keyframes swPop{from{transform:translateX(-50%) translateY(110%) scale(.6)}to{transform:translateX(-50%) translateY(0) scale(1)}}
 @keyframes swJump{0%,100%{transform:translateY(0)}40%{transform:translateY(-16px)}}
+.sw-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.sw-worldcard{position:relative;overflow:hidden;background:#fff;border:2px solid var(--line);border-bottom-width:5px;border-radius:20px;padding:12px 8px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--plum)}
+.sw-worldcard span{font-size:40px;line-height:1.1}.sw-worldcard b{font:700 15px 'Fredoka'}.sw-worldcard small{font-weight:800;font-size:11px;color:var(--muted)}
+.sw-worldcard i{position:absolute;left:0;bottom:0;height:5px;background:var(--grass)}
+.sw-worldcard.locked{cursor:not-allowed;opacity:.55}
+.sw-dot .sw-icon{width:42px;height:42px}.sw-dot .sw-emoji{font-size:30px}
+#swOpenAll{display:block;margin:0 auto 20px}

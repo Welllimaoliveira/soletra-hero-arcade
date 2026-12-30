@@ -1,82 +1,74 @@
 /* ===== Fale em Inglês =====
    Modo só de falar (estilo Duolingo): a criança vê o desenho, ouve o nome em
-   inglês e responde falando. Trilha de 20 fases por mundo; hoje só o Mundo 1
-   (Animais). Usa o reconhecimento de voz do navegador (no Android, Chrome).
-   Desenhos: Fluent Emoji da Microsoft (licença MIT), vetorial, via jsDelivr;
-   se a imagem não carregar, mostra o emoji do próprio aparelho.
+   inglês e responde falando. 30 mundos com 30 fases cada: conteúdo em
+   speak-data.js, desenhos em speak-art.js. Usa o reconhecimento de voz do
+   navegador (no Android, Chrome).
    Tela autocontida, como literacy.js e phrase-cloze.js. */
 (() => {
   const $id = (id) => document.getElementById(id);
   const KEY = 'soletra_speak_v1';
   const CONSENT_KEY = 'soletra_speak_consent';
+  const OPEN_KEY = 'soletra_speak_open'; // adulto liberou tudo pra conferir
   const MAX_TRIES = 3;
-  const PHASES = 20;
+  const Data = window.SpeakData, Art = window.SpeakArt;
+  const PHASES = Data.PHASES;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  // ---------- Conteúdo do Mundo 1 ----------
-  const W = (say, pt, e) => ({ say, pt, e });
-  const GROUPS = [
-    { name: 'Bichos de casa', icon: '🐕', words: [W('dog', 'cachorro', '🐕'), W('cat', 'gato', '🐈'), W('fish', 'peixe', '🐟'), W('bird', 'passarinho', '🐦'), W('rabbit', 'coelho', '🐇')] },
-    { name: 'Fazenda', icon: '🐄', words: [W('cow', 'vaca', '🐄'), W('pig', 'porco', '🐖'), W('horse', 'cavalo', '🐎'), W('sheep', 'ovelha', '🐑'), W('chicken', 'galinha', '🐔')] },
-    { name: 'Terreiro', icon: '🦆', words: [W('duck', 'pato', '🦆'), W('goat', 'cabra', '🐐'), W('rooster', 'galo', '🐓'), W('chick', 'pintinho', '🐤'), W('turkey', 'peru', '🦃')] },
-    { name: 'Selva', icon: '🦁', words: [W('lion', 'leão', '🦁'), W('tiger', 'tigre', '🐅'), W('monkey', 'macaco', '🐒'), W('elephant', 'elefante', '🐘'), W('snake', 'cobra', '🐍')] },
-    { name: 'Savana', icon: '🦒', words: [W('giraffe', 'girafa', '🦒'), W('zebra', 'zebra', '🦓'), W('hippo', 'hipopótamo', '🦛'), W('crocodile', 'crocodilo', '🐊'), W('gorilla', 'gorila', '🦍')] },
-    { name: 'Floresta', icon: '🦊', words: [W('bear', 'urso', '🐻'), W('wolf', 'lobo', '🐺'), W('fox', 'raposa', '🦊'), W('deer', 'veado', '🦌'), W('owl', 'coruja', '🦉')] },
-    { name: 'Mar', icon: '🐳', words: [W('whale', 'baleia', '🐋'), W('dolphin', 'golfinho', '🐬'), W('shark', 'tubarão', '🦈'), W('octopus', 'polvo', '🐙'), W('crab', 'caranguejo', '🦀')] },
-    { name: 'Bichinhos', icon: '🐝', words: [W('bee', 'abelha', '🐝'), W('ant', 'formiga', '🐜'), W('butterfly', 'borboleta', '🦋'), W('spider', 'aranha', '🕷️'), W('snail', 'caracol', '🐌')] },
-    { name: 'Pequenos', icon: '🐸', words: [W('mouse', 'rato', '🐁'), W('frog', 'sapo', '🐸'), W('turtle', 'tartaruga', '🐢'), W('hedgehog', 'ouriço', '🦔'), W('bat', 'morcego', '🦇')] },
-    { name: 'Pelo mundo', icon: '🐼', words: [W('panda', 'panda', '🐼'), W('koala', 'coala', '🐨'), W('kangaroo', 'canguru', '🦘'), W('penguin', 'pinguim', '🐧'), W('camel', 'camelo', '🐫')] },
-  ];
-  const ALL = GROUPS.flatMap((g) => g.words);
-  const many = (say, pt, e, count) => ({ say, pt, e, count });
-  const sized = (say, pt, e, size) => ({ say, pt, e, size });
-  const see = (name, pt, e) => ({ say: `I see a ${name}`, pt: `Eu vejo ${pt}`, e, lead: '👀' });
-  const like = (name, pt, e) => ({ say: `I like ${name}`, pt: `Eu gosto de ${pt}`, e, lead: '❤️' });
-  const PHRASES = [
-    { name: 'Quantos?', icon: '✌️', items: [many('two cats', 'dois gatos', '🐈', 2), many('three fish', 'três peixes', '🐟', 3), many('four ducks', 'quatro patos', '🦆', 4), many('five bees', 'cinco abelhas', '🐝', 5), many('two elephants', 'dois elefantes', '🐘', 2), many('three frogs', 'três sapos', '🐸', 3)] },
-    { name: 'Grande ou pequeno', icon: '🐘', items: [sized('big dog', 'cachorro grande', '🐕', 'big'), sized('small cat', 'gato pequeno', '🐈', 'small'), sized('big bear', 'urso grande', '🐻', 'big'), sized('small frog', 'sapo pequeno', '🐸', 'small'), sized('big elephant', 'elefante grande', '🐘', 'big'), sized('small mouse', 'rato pequeno', '🐁', 'small')] },
-    { name: 'Eu vejo', icon: '👀', items: [see('cat', 'um gato', '🐈'), see('lion', 'um leão', '🦁'), see('whale', 'uma baleia', '🐋'), see('panda', 'um panda', '🐼'), see('cow', 'uma vaca', '🐄'), see('bee', 'uma abelha', '🐝')] },
-    { name: 'Eu gosto', icon: '❤️', items: [like('dogs', 'cachorros', '🐕'), like('horses', 'cavalos', '🐎'), like('pandas', 'pandas', '🐼'), like('penguins', 'pinguins', '🐧'), like('turtles', 'tartarugas', '🐢'), like('dolphins', 'golfinhos', '🐬')] },
-  ];
-
-  function phaseInfo(n) {
-    if (n <= 10) return { name: GROUPS[n - 1].name, icon: GROUPS[n - 1].icon };
-    if (n <= 15) return { name: 'Revisão', icon: '🔁' };
-    if (n <= 19) return { name: PHRASES[n - 16].name, icon: PHRASES[n - 16].icon };
-    return { name: 'Desafio final', icon: '🏆' };
-  }
-  function phaseItems(n) {
-    if (n <= 10) return GROUPS[n - 1].words.slice();
-    if (n >= 16 && n <= 19) return shuffle(PHRASES[n - 16].items);
-    const pool = n === PHASES ? ALL : GROUPS[(n - 11) * 2].words.concat(GROUPS[(n - 11) * 2 + 1].words);
-    // palavras que a criança errou voltam primeiro nas revisões
-    const missed = ALL.filter((w) => load().missed.includes(w.say)).slice(0, 3);
-    const rest = shuffle(pool.filter((w) => !missed.includes(w)));
-    return shuffle(missed.concat(rest.slice(0, (n === PHASES ? 10 : 8) - missed.length)));
-  }
 
   // ---------- Progresso (por perfil de criança) ----------
   function profileName() { return (typeof db !== 'undefined' && db.currentProfile) || 'default'; }
   function store() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } }
-  function load() {
-    const p = store()[profileName()] || {};
+  // O progresso antigo era só do mundo Animais, com 20 fases. Leva o que a
+  // criança já ganhou pra posição equivalente entre as 30 fases novas.
+  function migrate(old) {
+    if (old.worlds) return old;
+    if (!old.unlocked) return { worlds: {} };
+    const to = (n) => (n <= 10 ? n : n <= 15 ? n + 2 : n <= 19 ? n + 3 : PHASES);
+    const stars = Object.fromEntries(Object.entries(old.stars || {}).map(([n, v]) => [to(+n), v]));
+    // a 11 e a 12 são palavras novas: ficam abertas antes de seguir adiante
+    return { worlds: { 1: { unlocked: stars[PHASES] ? PHASES : to(old.unlocked), stars, missed: old.missed || [] } } };
+  }
+  function loadAll() { return migrate(store()[profileName()] || {}); }
+  function load(id) {
+    const p = loadAll().worlds[id] || {};
     return { unlocked: p.unlocked || 1, stars: p.stars || {}, missed: p.missed || [] };
   }
-  function save(p) { try { const all = store(); all[profileName()] = p; localStorage.setItem(KEY, JSON.stringify(all)); } catch (_) {} }
+  function save(id, progress) {
+    try {
+      const all = store(), mine = loadAll();
+      mine.worlds[id] = progress;
+      all[profileName()] = mine;
+      localStorage.setItem(KEY, JSON.stringify(all));
+    } catch (_) {}
+  }
   function setMissed(say, missed) {
-    const p = load();
+    const p = load(state.world);
     p.missed = p.missed.filter((s) => s !== say);
     if (missed) p.missed.push(say);
-    save(p);
+    save(state.world, p);
   }
+  const openAll = () => localStorage.getItem(OPEN_KEY) === '1';
+  // um mundo abre quando o desafio final do anterior é vencido
+  const worldOpen = (id, all = loadAll()) => openAll() || id === 1 || !!all.worlds[id - 1]?.stars?.[PHASES] || !!all.worlds[id];
+  const sum = (stars) => Object.values(stars || {}).reduce((a, b) => a + b, 0);
 
   // ---------- Conferir o que a criança falou ----------
   // O reconhecedor devolve texto; aceitamos palavras que soam igual (bee/be,
   // bear/bare...) porque ele não tem como diferenciar.
-  const SOUNDS_LIKE = { be: 'bee', b: 'bee', bare: 'bear', dear: 'deer', aunt: 'ant', wail: 'whale', to: 'two', too: 'two', for: 'four', sea: 'see', eye: 'i', hippopotamus: 'hippo', mice: 'mouse' };
-  const DIGITS = { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
+  const SOUNDS_LIKE = { be: 'bee', b: 'bee', bare: 'bear', dear: 'deer', aunt: 'ant', wail: 'whale', to: 'two', too: 'two', for: 'four', won: 'one', ate: 'eight', sea: 'see', c: 'see', eye: 'i', son: 'sun', flour: 'flower', pair: 'pear', plain: 'plane', knight: 'night', tee: 'tea', pi: 'pie', blew: 'blue', read: 'red', bred: 'bread', meet: 'meat', hi: 'high', know: 'no', buy: 'bye', by: 'bye', hear: 'here', tow: 'toe', hare: 'hair', knows: 'nose', hippopotamus: 'hippo', mice: 'mouse', grey: 'gray', mum: 'mom', mommy: 'mom', daddy: 'dad' };
+  const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  // o reconhecedor costuma devolver "20" quando a criança diz "twenty"
+  function numberWords(d) {
+    const n = +d;
+    if (n < 20) return ONES[n];
+    if (n < 100) return `${TENS[Math.floor(n / 10)]} ${n % 10 ? ONES[n % 10] : ''}`;
+    return n === 100 ? 'one hundred' : d;
+  }
   function tokens(text) {
-    return String(text).toLowerCase().replace(/\d+/g, (d) => ` ${DIGITS[d] || d} `).replace(/[^a-z ]/g, ' ')
+    return String(text).toLowerCase().replace(/’/g, "'")
+      .replace(/\bit's\b/g, 'it is').replace(/\bi'm\b/g, 'i am').replace(/\blet's\b/g, 'let us').replace(/\byou're\b/g, 'you are')
+      .replace(/\bwhat's\b/g, 'what is').replace(/\bdon't\b/g, 'do not')
+      .replace(/\d+/g, (d) => ` ${numberWords(d)} `).replace(/[^a-z ]/g, ' ')
       .split(/\s+/).filter((t) => t && !['a', 'an', 'the'].includes(t))
       .map((t) => SOUNDS_LIKE[t] || t);
   }
@@ -87,17 +79,26 @@
     const skipA = a.length >= b.length ? 1 : 0, skipB = b.length >= a.length ? 1 : 0;
     return a.slice(i + skipA) === b.slice(i + skipB);
   }
+  // todas as palavras do jogo: se o ouvido é outra delas, não é "quase"
+  let vocabulary;
+  const isGameWord = (t) => (vocabulary || (vocabulary = new Set(window.SpeakData.list()
+    .flatMap(({ id }) => window.SpeakData.world(id).words.flatMap((w) => tokens(w.say)))))).has(t);
   function sameWord(heard, target) {
-    const single = (t) => t.replace(/ies$/, 'y').replace(/s$/, '');
+    const single = (t) => (t.length > 3 ? t.replace(/ies$/, 'y').replace(/s$/, '') : t);
     if (heard === target || single(heard) === single(target)) return true;
-    return target.length >= 6 && oneEditApart(heard, target);
+    return target.length >= 6 && !isGameWord(heard) && oneEditApart(heard, target);
   }
   function matches(alternatives, say) {
     const want = tokens(say);
+    const joined = want.join('');
     return alternatives.some((alt) => {
       const got = tokens(alt);
-      for (let i = 0; i + want.length <= got.length; i++) {
-        if (want.every((w, j) => sameWord(got[i + j], w))) return true;
+      for (let i = 0; i < got.length; i++) {
+        if (i + want.length <= got.length && want.every((w, j) => sameWord(got[i + j], w))) return true;
+        // palavras compostas: "sun flower" = "sunflower", "hotdog" = "hot dog"
+        for (let k = 1; k <= want.length + 2 && i + k <= got.length; k++) {
+          if (got.slice(i, i + k).join('') === joined) return true;
+        }
       }
       return false;
     });
@@ -167,44 +168,14 @@
   function shuffle(a) { return [...a].sort(() => Math.random() - .5); }
 
   // ---------- Desenho ----------
-  function img(e, cls = '') {
-    const cp = [...e].map((c) => c.codePointAt(0).toString(16)).join('-');
-    return `<img class="sw-img ${cls}" src="https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-flat@1.1.0/assets/${cp}.svg" alt="" data-e="${e}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:this.className+' sw-emoji',textContent:this.dataset.e}))">`;
-  }
   function picture(item) {
-    if (item.count) return `<div class="sw-many">${img(item.e).repeat(item.count)}</div>`;
-    if (item.size) return `<div class="sw-sizes"><span class="${item.size === 'big' ? 'sw-target' : ''}">${img(item.e, 'sw-big')}</span><span class="${item.size === 'small' ? 'sw-target' : ''}">${img(item.e, 'sw-small')}</span></div>`;
-    if (item.lead) return `<div class="sw-phrase">${img(item.lead, 'sw-lead')}${img(item.e)}</div>`;
-    return img(item.e, 'sw-solo');
+    const draw = (cls, art = item.a) => Art.render(art, cls);
+    if (item.count) return `<div class="sw-many">${draw('').repeat(item.count)}</div>`;
+    if (item.size) return `<div class="sw-sizes"><span class="${item.size === 'big' ? 'sw-target' : ''}">${draw('sw-big')}</span><span class="${item.size === 'small' ? 'sw-target' : ''}">${draw('sw-small')}</span></div>`;
+    if (item.lead) return `<div class="sw-phrase">${draw('sw-lead', item.lead)}${draw('')}</div>`;
+    return draw('sw-solo');
   }
-
-  // ---------- Mascote: a raposinha do Soletra, com capa de herói ----------
-  // mood: 'cheer' (braços pra cima), 'happy' (acenando) ou 'try' (incentivando)
-  function fox(mood) {
-    const O = '#F4812A', W = '#FFF3E2', D = '#3A2A44', B = '#7A3E14';
-    const line = (d, color, width) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
-    const arm = (d, x, y) => `${line(d, O, 17)}<circle cx="${x}" cy="${y}" r="10" fill="${B}"/>`;
-    const eye = (x) => mood === 'cheer'
-      ? line(`M${x - 11} 77Q${x} 61 ${x + 11} 77`, D, 7)
-      : `<circle cx="${x}" cy="74" r="11" fill="${D}"/><circle cx="${x + 4}" cy="70" r="4" fill="#fff"/>`;
-    const left = mood === 'try' ? arm('M70 138Q52 148 56 166', 56, 167) : arm('M70 140Q30 134 22 94', 22, 90);
-    const right = mood === 'cheer' ? arm('M130 140Q170 134 178 94', 178, 90) : arm('M130 138Q148 148 144 166', 144, 167);
-    const mouth = mood === 'cheer'
-      ? '<path d="M83 105Q100 137 117 105Z" fill="#7A1F2B"/><ellipse cx="100" cy="117" rx="8" ry="4" fill="#FF8FA3"/>'
-      : line(mood === 'happy' ? 'M85 108Q100 123 115 108' : 'M88 111Q100 118 112 111', D, 5);
-    return `<svg class="sw-fox" viewBox="0 0 200 200" aria-hidden="true">
-<path d="M72 118Q30 148 36 188Q70 170 100 176Q130 170 164 188Q170 148 128 118Z" fill="#6C63FF"/>
-<path d="M132 176C188 182 198 128 172 102C176 132 160 150 126 148Z" fill="${O}"/><path d="M172 102C186 116 191 133 185 148C176 142 171 134 175 126Z" fill="${W}"/>
-<ellipse cx="100" cy="152" rx="39" ry="36" fill="${O}"/><ellipse cx="100" cy="160" rx="23" ry="26" fill="${W}"/>
-<ellipse cx="80" cy="187" rx="18" ry="9" fill="${B}"/><ellipse cx="120" cy="187" rx="18" ry="9" fill="${B}"/>
-${left}${right}
-<path d="M50 66L44 8L92 36Z" fill="${O}"/><path d="M57 50L54 23L77 37Z" fill="${B}"/><path d="M150 66L156 8L108 36Z" fill="${O}"/><path d="M143 50L146 23L123 37Z" fill="${B}"/>
-<path d="M100 28C150 28 166 60 166 80C166 112 132 129 100 129C68 129 34 112 34 80C34 60 50 28 100 28Z" fill="${O}"/>
-<path d="M36 86C54 83 76 91 100 106C124 91 146 83 164 86C160 113 130 128 100 128C70 128 40 113 36 86Z" fill="${W}"/>
-<circle cx="52" cy="95" r="7" fill="#FF8FA3" opacity=".65"/><circle cx="148" cy="95" r="7" fill="#FF8FA3" opacity=".65"/>
-${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mouth}
-</svg>`;
-  }
+  const fox = Art.fox;
 
   const PRAISE = ['Muito bem!', 'Arrasou!', 'Isso aí!', 'Uau!', 'Mandou bem!', 'Você é demais!'];
   let cheerTimer = 0, lastPraise = '';
@@ -223,7 +194,7 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
   }
 
   // ---------- Tela ----------
-  let state = { phase: 1, items: [], index: 0, results: [] };
+  let state = { world: 1, phase: 1, items: [], index: 0, results: [] };
   let rec = null;
   let finishListening = null;
   let session = 0;
@@ -239,11 +210,16 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
 
   <div id="swNoVoice" class="sw-warning hidden" role="alert">🔇 Este navegador não tem voz em inglês e o som pode não sair. Abra o app no <b>Google Chrome</b>.</div>
 
-  <div id="swMap">
-    <div class="sw-world"><b>Mundo 1 · Animais</b><small>20 fases</small></div>
+  <div id="swWorlds">
+    <div class="sw-world"><b>Escolha o mundo</b><small>30 mundos · 30 fases em cada</small></div>
+    <div id="swWorldGrid" class="sw-grid"></div>
+    <button id="swOpenAll" class="sw-skip"></button>
+  </div>
+
+  <div id="swMap" class="hidden">
+    <div class="sw-world"><b id="swWorldTitle"></b><small>30 fases</small></div>
     <div id="swNoMic" class="sw-warning hidden">Este navegador não reconhece voz. Abra o app no <b>Google Chrome</b>.</div>
     <div id="swTrail" class="sw-trail"></div>
-    <p class="sw-soon">Mundo 2 em breve 🔒</p>
   </div>
 
   <div id="swPlay" class="hidden">
@@ -272,6 +248,7 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
     <p id="swPractice" class="sw-practice"></p>
     <button id="swNextPhase" class="primary wide">Próxima fase →</button>
     <button id="swAgain" class="secondary wide">🔁 Jogar de novo</button>
+    <button id="swNextWorld" class="primary wide hidden">Próximo mundo →</button>
     <button id="swToMap" class="secondary wide">🗺️ Voltar ao mapa</button>
   </div>
 
@@ -292,29 +269,49 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
   function show(part) {
     warnNoVoice();
     hideCheer();
-    ['swMap', 'swPlay', 'swResult'].forEach((id) => $id(id).classList.toggle('hidden', id !== part));
+    ['swWorlds', 'swMap', 'swPlay', 'swResult'].forEach((id) => $id(id).classList.toggle('hidden', id !== part));
     $id('swConsent').classList.add('hidden');
     scrollTo(0, 0);
   }
 
-  function showTotal(p) { $id('swStarsPill').textContent = '⭐ ' + Object.values(p.stars).reduce((a, b) => a + b, 0); }
+  function showTotal() { $id('swStarsPill').textContent = '⭐ ' + Object.values(loadAll().worlds).reduce((a, w) => a + sum(w.stars), 0); }
+  const dot = (art) => (art.includes(':') || art.codePointAt(0) > 0x2000 ? Art.render(art, 'sw-icon') : art);
 
-  function renderMap() {
+  function renderWorlds() {
     stopListening();
-    const p = load();
-    showTotal(p);
+    const all = loadAll();
+    showTotal();
+    $id('swWorldGrid').innerHTML = Data.list().map(({ id, name, icon }) => {
+      const open = worldOpen(id, all), stars = all.worlds[id]?.stars || {}, done = Object.keys(stars).length;
+      return `<button class="sw-worldcard${open ? '' : ' locked'}" data-sw-world="${id}"${open ? '' : ' disabled'}><span>${open ? icon : '🔒'}</span><b>${id}. ${name}</b><small>${done ? `${done}/${PHASES} fases · ⭐ ${sum(stars)}` : open ? 'Começar' : 'Bloqueado'}</small><i style="width:${Math.round(done / PHASES * 100)}%"></i></button>`;
+    }).join('');
+    document.querySelectorAll('[data-sw-world]').forEach((b) => { b.onclick = () => renderMap(+b.dataset.swWorld); });
+    $id('swOpenAll').textContent = openAll() ? '🔒 Voltar à trilha normal' : '🔓 Adulto: liberar tudo pra conferir';
+    show('swWorlds');
+  }
+
+  function renderMap(id = state.world) {
+    stopListening();
+    state.world = id;
+    const p = load(id);
+    showTotal();
+    const info = Data.list()[id - 1];
+    $id('swWorldTitle').textContent = `Mundo ${id} · ${info.name}`;
     $id('swNoMic').classList.toggle('hidden', !!Recognition);
     $id('swTrail').innerHTML = Array.from({ length: PHASES }, (_, i) => {
-      const n = i + 1, info = phaseInfo(n), locked = n > p.unlocked, stars = p.stars[n] || 0;
+      const n = i + 1, phase = Data.phaseInfo(id, n), locked = !openAll() && n > p.unlocked, stars = p.stars[n] || 0;
       const shift = Math.round(Math.sin(i * .9) * 80);
-      return `<button class="sw-node${locked ? ' locked' : ''}${n === p.unlocked && !stars ? ' current' : ''}" style="transform:translateX(${shift}px)" data-sw-phase="${n}"${locked ? ' disabled' : ''}><span class="sw-dot">${locked ? '🔒' : info.icon}</span><small>${n}. ${info.name}</small><em>${stars ? '⭐'.repeat(stars) : ''}</em></button>`;
+      return `<button class="sw-node${locked ? ' locked' : ''}${n === p.unlocked && !stars ? ' current' : ''}" style="transform:translateX(${shift}px)" data-sw-phase="${n}"${locked ? ' disabled' : ''}><span class="sw-dot">${locked ? '🔒' : dot(phase.art)}</span><small>${n}. ${phase.name}</small><em>${stars ? '⭐'.repeat(stars) : ''}</em></button>`;
     }).join('');
     document.querySelectorAll('[data-sw-phase]').forEach((b) => { b.onclick = () => startPhase(+b.dataset.swPhase); });
     show('swMap');
+    // leva direto até a fase em que a criança está
+    if (p.unlocked > 3) document.querySelector(`[data-sw-phase="${p.unlocked}"]`)?.scrollIntoView({ block: 'center' });
   }
 
   function startPhase(n) {
-    state = { phase: n, items: phaseItems(n), index: 0, results: [], started: Date.now() };
+    const items = Data.phaseItems(state.world, n, load(state.world).missed);
+    state = { world: state.world, phase: n, items, index: 0, results: [], started: Date.now() };
     show('swPlay');
     renderItem();
   }
@@ -329,7 +326,7 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
     hideCheer();
     const item = state.items[state.index];
     const result = state.results[state.index] || (state.results[state.index] = { tries: 0, done: false, stars: 0 });
-    $id('swTitle').textContent = `Fase ${state.phase} · ${phaseInfo(state.phase).name}`;
+    $id('swTitle').textContent = `Fase ${state.phase} · ${Data.phaseInfo(state.world, state.phase).name}`;
     $id('swProgress').style.width = Math.round((state.index / state.items.length) * 100) + '%';
     $id('swCounter').textContent = `${state.index + 1} de ${state.items.length}`;
     $id('swPicture').innerHTML = picture(item);
@@ -354,7 +351,7 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
   function finishItem(stars) {
     const item = state.items[state.index], result = state.results[state.index];
     result.done = true; result.stars = stars;
-    if (!item.count && !item.size && !item.lead) setMissed(item.say, stars === 0);
+    if (item.base) setMissed(item.say, stars === 0); // frases não entram no treino
     renderDone();
   }
 
@@ -488,25 +485,27 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
     const right = state.results.filter((r) => r.stars > 0).length;
     const passed = right * 2 >= total;
     const stars = passed ? Math.max(1, Math.round(state.results.reduce((a, r) => a + r.stars, 0) / total)) : 0;
-    const p = load();
+    const p = load(state.world);
     if (passed) {
       p.stars[state.phase] = Math.max(stars, p.stars[state.phase] || 0);
       p.unlocked = Math.max(p.unlocked, Math.min(PHASES, state.phase + 1));
-      save(p);
+      save(state.world, p);
     }
+    const worldDone = passed && state.phase === PHASES;
     const attempts = state.results.reduce((a, r) => a + Math.max(1, r.tries + (r.stars > 0 ? 1 : 0)), 0);
     const perfect = state.results.every((r) => r.stars === MAX_TRIES);
     const seconds = Math.round((Date.now() - state.started) / 1000);
     const practice = [...new Set(state.items.filter((_, i) => !state.results[i].stars).map((it) => `${it.say} (${it.pt})`))];
-    showTotal(p);
+    showTotal();
     $id('swResultFox').innerHTML = fox(passed ? 'cheer' : 'try');
-    $id('swResultTitle').textContent = !passed ? 'Quase lá!' : state.phase === PHASES ? 'Parabéns! Mundo 1 completo!' : perfect ? 'PERFEITO!' : 'Parabéns!';
+    $id('swResultTitle').textContent = !passed ? 'Quase lá!' : worldDone ? `Parabéns! Mundo ${state.world} completo!` : perfect ? 'PERFEITO!' : 'Parabéns!';
     $id('swResultText').textContent = passed ? `Fase ${state.phase} concluída ${'⭐'.repeat(stars)}` : 'Acerte pelo menos a metade pra abrir a próxima fase. Você consegue!';
     $id('swStatRight').textContent = `${right} de ${total}`;
     $id('swStatAccuracy').textContent = Math.round((right / attempts) * 100) + '%';
     $id('swStatTime').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     $id('swPractice').textContent = practice.length ? `Pra treinar: ${practice.join(', ')}` : '';
     $id('swNextPhase').classList.toggle('hidden', !passed || state.phase >= PHASES);
+    $id('swNextWorld').classList.toggle('hidden', !worldDone || state.world >= Data.total);
     show('swResult');
     if (passed) { jingle(true); if (typeof burstConfetti === 'function') burstConfetti(); }
   }
@@ -516,13 +515,19 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
     inject();
     document.querySelectorAll('.screen').forEach((s) => s.classList.add('hidden'));
     $id('speakWorld').classList.remove('hidden');
-    renderMap();
+    renderWorlds();
   }
   function goHome() { stopListening(); try { speechSynthesis.cancel(); } catch (_) {} $id('speakWorld').classList.add('hidden'); showScreen('homeScreen'); renderHome(); }
 
   function bind() {
     $id('speakWorldLaunch').onclick = open;
-    $id('swBack').onclick = () => { if ($id('swMap').classList.contains('hidden')) renderMap(); else goHome(); };
+    $id('swBack').onclick = () => { // volta um nível: fase -> trilha -> mundos -> início
+      if (!$id('swWorlds').classList.contains('hidden')) goHome();
+      else if (!$id('swMap').classList.contains('hidden')) renderWorlds();
+      else renderMap();
+    };
+    $id('swOpenAll').onclick = () => { if (openAll()) localStorage.removeItem(OPEN_KEY); else localStorage.setItem(OPEN_KEY, '1'); renderWorlds(); };
+    $id('swNextWorld').onclick = () => renderMap(state.world + 1);
     $id('swListen').onclick = () => { if (rec) setFeedback('Toque no 🎤, fale e toque de novo.'); stopListening(); warnNoVoice(); speak(state.items[state.index].say); };
     // as vozes carregam com atraso em alguns aparelhos
     if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', warnNoVoice);
@@ -537,7 +542,7 @@ ${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mout
     };
     $id('swNextPhase').onclick = () => startPhase(state.phase + 1);
     $id('swAgain').onclick = () => startPhase(state.phase);
-    $id('swToMap').onclick = renderMap;
+    $id('swToMap').onclick = () => renderMap();
     $id('swConsentYes').onclick = () => { localStorage.setItem(CONSENT_KEY, '1'); $id('swConsent').classList.add('hidden'); listen(); };
     $id('swConsentNo').onclick = () => { $id('swConsent').classList.add('hidden'); micProblem('Sem autorização, o microfone fica desligado.'); };
   }
