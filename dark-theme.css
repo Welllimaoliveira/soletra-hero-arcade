@@ -198,3 +198,5 @@
 :root[data-theme="dark"] .sw-feedback.ok,body.skin-night .sw-feedback.ok{color:#9cdda7}
 :root[data-theme="dark"] .sw-feedback.bad,body.skin-night .sw-feedback.bad{color:#dda39d}
 :root[data-theme="dark"] .sw-consent-card,body.skin-night .sw-consent-card{background:#242028}
+:root[data-theme="dark"] .sw-bubble,body.skin-night .sw-bubble{background:#242028}
+:root[data-theme="dark"] .sw-stats>div,body.skin-night .sw-stats>div{background:#242028}

@@ -129,7 +129,6 @@
     const box = $id('swNoVoice');
     if (box) box.classList.toggle('hidden', hasVoice());
   }
-  const beep = (kind) => { if (typeof sound === 'function') sound(kind); };
   // Sons de acerto ("tu-dim") e erro ("énnn") gerados na hora, sem arquivo.
   let audio = null;
   function unlockAudio() { // o Android só libera som a partir de um toque
@@ -179,6 +178,50 @@
     return img(item.e, 'sw-solo');
   }
 
+  // ---------- Mascote: a raposinha do Soletra, com capa de herói ----------
+  // mood: 'cheer' (braços pra cima), 'happy' (acenando) ou 'try' (incentivando)
+  function fox(mood) {
+    const O = '#F4812A', W = '#FFF3E2', D = '#3A2A44', B = '#7A3E14';
+    const line = (d, color, width) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+    const arm = (d, x, y) => `${line(d, O, 17)}<circle cx="${x}" cy="${y}" r="10" fill="${B}"/>`;
+    const eye = (x) => mood === 'cheer'
+      ? line(`M${x - 11} 77Q${x} 61 ${x + 11} 77`, D, 7)
+      : `<circle cx="${x}" cy="74" r="11" fill="${D}"/><circle cx="${x + 4}" cy="70" r="4" fill="#fff"/>`;
+    const left = mood === 'try' ? arm('M70 138Q52 148 56 166', 56, 167) : arm('M70 140Q30 134 22 94', 22, 90);
+    const right = mood === 'cheer' ? arm('M130 140Q170 134 178 94', 178, 90) : arm('M130 138Q148 148 144 166', 144, 167);
+    const mouth = mood === 'cheer'
+      ? '<path d="M83 105Q100 137 117 105Z" fill="#7A1F2B"/><ellipse cx="100" cy="117" rx="8" ry="4" fill="#FF8FA3"/>'
+      : line(mood === 'happy' ? 'M85 108Q100 123 115 108' : 'M88 111Q100 118 112 111', D, 5);
+    return `<svg class="sw-fox" viewBox="0 0 200 200" aria-hidden="true">
+<path d="M72 118Q30 148 36 188Q70 170 100 176Q130 170 164 188Q170 148 128 118Z" fill="#6C63FF"/>
+<path d="M132 176C188 182 198 128 172 102C176 132 160 150 126 148Z" fill="${O}"/><path d="M172 102C186 116 191 133 185 148C176 142 171 134 175 126Z" fill="${W}"/>
+<ellipse cx="100" cy="152" rx="39" ry="36" fill="${O}"/><ellipse cx="100" cy="160" rx="23" ry="26" fill="${W}"/>
+<ellipse cx="80" cy="187" rx="18" ry="9" fill="${B}"/><ellipse cx="120" cy="187" rx="18" ry="9" fill="${B}"/>
+${left}${right}
+<path d="M50 66L44 8L92 36Z" fill="${O}"/><path d="M57 50L54 23L77 37Z" fill="${B}"/><path d="M150 66L156 8L108 36Z" fill="${O}"/><path d="M143 50L146 23L123 37Z" fill="${B}"/>
+<path d="M100 28C150 28 166 60 166 80C166 112 132 129 100 129C68 129 34 112 34 80C34 60 50 28 100 28Z" fill="${O}"/>
+<path d="M36 86C54 83 76 91 100 106C124 91 146 83 164 86C160 113 130 128 100 128C70 128 40 113 36 86Z" fill="${W}"/>
+<circle cx="52" cy="95" r="7" fill="#FF8FA3" opacity=".65"/><circle cx="148" cy="95" r="7" fill="#FF8FA3" opacity=".65"/>
+${eye(74)}${eye(126)}<ellipse cx="100" cy="95" rx="9" ry="7" fill="${D}"/>${mouth}
+</svg>`;
+  }
+
+  const PRAISE = ['Muito bem!', 'Arrasou!', 'Isso aí!', 'Uau!', 'Mandou bem!', 'Você é demais!'];
+  let cheerTimer = 0, lastPraise = '';
+  function hideCheer() {
+    clearTimeout(cheerTimer);
+    const box = $id('swCheer');
+    if (box) box.classList.add('hidden');
+  }
+  function cheer() {
+    hideCheer();
+    const box = $id('swCheer');
+    lastPraise = shuffle(PRAISE.filter((t) => t !== lastPraise))[0];
+    box.innerHTML = `<div class="sw-bubble">${lastPraise}</div>${fox(Math.random() < .5 ? 'cheer' : 'happy')}`;
+    box.classList.remove('hidden'); // voltar de display:none reinicia a animação
+    cheerTimer = setTimeout(hideCheer, 2200);
+  }
+
   // ---------- Tela ----------
   let state = { phase: 1, items: [], index: 0, results: [] };
   let rec = null;
@@ -218,13 +261,21 @@
   </div>
 
   <div id="swResult" class="sw-result hidden">
-    <div class="big" id="swResultIcon">🏆</div>
+    <div id="swResultFox" class="sw-result-fox"></div>
     <h2 id="swResultTitle"></h2>
     <p id="swResultText"></p>
+    <div class="sw-stats">
+      <div><span>✅ Acertos</span><b id="swStatRight"></b></div>
+      <div><span>🎯 Precisão</span><b id="swStatAccuracy"></b></div>
+      <div><span>⏱️ Tempo</span><b id="swStatTime"></b></div>
+    </div>
+    <p id="swPractice" class="sw-practice"></p>
     <button id="swNextPhase" class="primary wide">Próxima fase →</button>
     <button id="swAgain" class="secondary wide">🔁 Jogar de novo</button>
     <button id="swToMap" class="secondary wide">🗺️ Voltar ao mapa</button>
   </div>
+
+  <div id="swCheer" class="sw-cheer hidden"></div>
 
   <div id="swConsent" class="sw-consent hidden">
     <div class="sw-consent-card">
@@ -240,15 +291,18 @@
 
   function show(part) {
     warnNoVoice();
+    hideCheer();
     ['swMap', 'swPlay', 'swResult'].forEach((id) => $id(id).classList.toggle('hidden', id !== part));
     $id('swConsent').classList.add('hidden');
     scrollTo(0, 0);
   }
 
+  function showTotal(p) { $id('swStarsPill').textContent = '⭐ ' + Object.values(p.stars).reduce((a, b) => a + b, 0); }
+
   function renderMap() {
     stopListening();
     const p = load();
-    $id('swStarsPill').textContent = '⭐ ' + Object.values(p.stars).reduce((a, b) => a + b, 0);
+    showTotal(p);
     $id('swNoMic').classList.toggle('hidden', !!Recognition);
     $id('swTrail').innerHTML = Array.from({ length: PHASES }, (_, i) => {
       const n = i + 1, info = phaseInfo(n), locked = n > p.unlocked, stars = p.stars[n] || 0;
@@ -260,7 +314,7 @@
   }
 
   function startPhase(n) {
-    state = { phase: n, items: phaseItems(n), index: 0, results: [] };
+    state = { phase: n, items: phaseItems(n), index: 0, results: [], started: Date.now() };
     show('swPlay');
     renderItem();
   }
@@ -272,6 +326,7 @@
 
   function renderItem() {
     stopListening();
+    hideCheer();
     const item = state.items[state.index];
     const result = state.results[state.index] || (state.results[state.index] = { tries: 0, done: false, stars: 0 });
     $id('swTitle').textContent = `Fase ${state.phase} · ${phaseInfo(state.phase).name}`;
@@ -310,12 +365,14 @@
       if (right && !result.stars) finishItem(1);
       setFeedback(right ? '✅ Muito bem!' : '🤔 Quase! Escute e tente de novo.', right ? 'ok' : 'bad');
       jingle(right);
+      if (right) cheer();
       return;
     }
     if (right) {
       finishItem(Math.max(1, MAX_TRIES - result.tries));
       setFeedback(`✅ Muito bem! ${'⭐'.repeat(result.stars)}`, 'ok');
       jingle(true);
+      cheer();
       if (typeof burstConfetti === 'function') burstConfetti();
       if (typeof AppSettings === 'undefined' || AppSettings.get('speakAfterCorrect') !== false) setTimeout(() => speak(item.say), 600);
       return;
@@ -437,12 +494,21 @@
       p.unlocked = Math.max(p.unlocked, Math.min(PHASES, state.phase + 1));
       save(p);
     }
-    $id('swResultIcon').textContent = passed ? '🏆' : '💪';
-    $id('swResultTitle').textContent = !passed ? 'Quase lá!' : state.phase === PHASES ? 'Mundo 1 completo!' : 'Fase concluída!';
-    $id('swResultText').textContent = `Você falou certo ${right} de ${total}. ${passed ? '⭐'.repeat(stars) : 'Acerte pelo menos a metade pra abrir a próxima fase.'}`;
+    const attempts = state.results.reduce((a, r) => a + Math.max(1, r.tries + (r.stars > 0 ? 1 : 0)), 0);
+    const perfect = state.results.every((r) => r.stars === MAX_TRIES);
+    const seconds = Math.round((Date.now() - state.started) / 1000);
+    const practice = [...new Set(state.items.filter((_, i) => !state.results[i].stars).map((it) => `${it.say} (${it.pt})`))];
+    showTotal(p);
+    $id('swResultFox').innerHTML = fox(passed ? 'cheer' : 'try');
+    $id('swResultTitle').textContent = !passed ? 'Quase lá!' : state.phase === PHASES ? 'Parabéns! Mundo 1 completo!' : perfect ? 'PERFEITO!' : 'Parabéns!';
+    $id('swResultText').textContent = passed ? `Fase ${state.phase} concluída ${'⭐'.repeat(stars)}` : 'Acerte pelo menos a metade pra abrir a próxima fase. Você consegue!';
+    $id('swStatRight').textContent = `${right} de ${total}`;
+    $id('swStatAccuracy').textContent = Math.round((right / attempts) * 100) + '%';
+    $id('swStatTime').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    $id('swPractice').textContent = practice.length ? `Pra treinar: ${practice.join(', ')}` : '';
     $id('swNextPhase').classList.toggle('hidden', !passed || state.phase >= PHASES);
     show('swResult');
-    if (passed) beep('win');
+    if (passed) { jingle(true); if (typeof burstConfetti === 'function') burstConfetti(); }
   }
 
   // O showScreen() global não conhece esta tela: entramos e saímos na mão.
